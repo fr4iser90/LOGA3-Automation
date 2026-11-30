@@ -36,6 +36,14 @@ async function main() {
         process.exit(0);
     }
 
+    if (options.command === 'sync' || options.command === 'daily') {
+        const { runSync, runDaily } = require('../src/loga3-daily-run');
+        const code = options.command === 'sync'
+            ? await runSync({ targets: options.targets })
+            : await runDaily({ targets: options.targets });
+        process.exit(code || 0);
+    }
+
     const isFetch = options.command === 'fetch'
         || process.argv.includes('fetch')
         || options.outDir

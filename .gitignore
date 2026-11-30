@@ -3,6 +3,7 @@ loga3-config.js
 loga3-settings.json
 data/
 .env
+google-service-account.json
 downloads/*.pdf
 downloads/*.meta.json
 downloads/*.noplan

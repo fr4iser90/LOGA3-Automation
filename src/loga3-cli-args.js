@@ -53,8 +53,8 @@ function parseCliOptions(argv, env = process.env) {
     for (let index = 0; index < argv.length; index++) {
         const arg = argv[index];
 
-        if (arg === 'fetch' || arg === 'help' || arg === '--help' || arg === '-h') {
-            if (arg === 'fetch') options.command = 'fetch';
+        if (arg === 'fetch' || arg === 'sync' || arg === 'daily' || arg === 'help' || arg === '--help' || arg === '-h') {
+            if (arg === 'fetch' || arg === 'sync' || arg === 'daily') options.command = arg;
             if (arg === 'help' || arg === '--help' || arg === '-h') options.help = true;
             continue;
         }
@@ -207,6 +207,13 @@ Options:
 Workflow:
   1) PDFs land in --out (or ./downloads)
   2) GUI „In den Kalender“ (or --open-converter → ${DEFAULT_CONVERTER_URL})
+
+loga3 sync — convert PDFs already in the download folder and, if Google
+  env is set and the shifts changed, update that calendar.
+  Without GOOGLE_CALENDAR_ID and GOOGLE_SERVICE_ACCOUNT_FILE, sync does nothing.
+
+loga3 daily — fetch the next 3 months (LOGA3_DAILY_NEXT), then sync.
+  LOGA3_DAILY_AT=HH:MM runs this every day inside the GUI/Docker process.
 `);
 }
 

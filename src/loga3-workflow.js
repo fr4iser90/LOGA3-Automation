@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { chromium, firefox } = require('playwright');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const { parseAbrechnungsmonat, periodToFilename } = require('./loga3-period');
@@ -864,9 +865,12 @@ class Loga3Workflow {
             slowMo: this.browserConfig.slowMo || 1000
         };
         
-        // If Firefox, use persistent context with user's profile
+        // Playwright startet seinen eigenen Firefox-Build und braucht ein Profil, das es
+        // selbst besitzt: das alltagstägliche Firefox-Profil ist gesperrt, solange Firefox
+        // läuft, und sein compatibility.ini-stand ist neuer als der gebundelte Build.
         if (browserType === 'firefox') {
-            const userDataDir = '/home/fr4iser/.mozilla/firefox/349h3f5a.default';
+            const userDataDir = process.env.LOGA3_FIREFOX_PROFILE
+                || path.join(os.homedir(), '.cache', 'loga3', 'firefox-profile');
             this.context = await browserEngine.launchPersistentContext(userDataDir, {
                 ...launchOptions,
                 viewport: { width: 1280, height: 720 },

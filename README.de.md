@@ -48,6 +48,8 @@ docker compose up -d --build
 
 http://localhost:3847 — Login in der GUI. PDFs → `downloads/`, Settings → `data/`.
 
+Optional einmal täglich (Lokalzeit des Containers): `LOGA3_DAILY_AT=06:00` holt die nächsten 3 Monate. Der Kalender wird nur geschrieben, wenn `GOOGLE_CALENDAR_ID` und `GOOGLE_SERVICE_ACCOUNT_FILE` beide gesetzt sind. Eine Änderung schreibt nur diesen Monat neu. Beides leer lassen, dann gibt es keinen Google-Sync.
+
 ```bash
 docker compose logs -f
 docker compose down
@@ -73,6 +75,8 @@ Optional statt GUI: `cp .env.example .env` und `LOGA3_BASE_URL` / `LOGA3_USERNAM
 |--------|--------|
 | `gui` | Web-UI (Port 3847) — Holen → Kalender |
 | `fetch` | `loga3 fetch` — Monate + `--out` |
+| `sync` | PDFs umwandeln; Google nur bei Angaben und Änderungen |
+| `daily` | Nächste 3 Monate holen, danach `sync` |
 | `download` / `download:lastN` / `download:nextN` | PDFs laden |
 | `debug:content` | Monate navigieren ohne Export |
 | `test` | Unit-Tests |

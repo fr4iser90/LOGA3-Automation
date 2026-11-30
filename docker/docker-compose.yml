@@ -16,6 +16,10 @@ services:
       LOGA3_BASE_URL: "${LOGA3_BASE_URL:-}"
       LOGA3_USERNAME: "${LOGA3_USERNAME:-}"
       LOGA3_PASSWORD: "${LOGA3_PASSWORD:-}"
+      # Optional. Empty = no daily job and no calendar sync.
+      LOGA3_DAILY_AT: "${LOGA3_DAILY_AT:-}"
+      GOOGLE_CALENDAR_ID: "${GOOGLE_CALENDAR_ID:-}"
+      GOOGLE_SERVICE_ACCOUNT_FILE: "${GOOGLE_SERVICE_ACCOUNT_FILE:-}"
     volumes:
       - ../downloads:/app/downloads
       - ../logs:/app/logs

@@ -35,6 +35,7 @@ const {
     installPackFromUrl,
 } = require('./loga3-packs');
 const { openPath } = require('./loga3-cli-args');
+const { startDailySchedule } = require('./loga3-daily-schedule');
 const { t, getMessages, setLocale } = require('./loga3-i18n');
 const { getAppVersion, checkForAppUpdate } = require('./loga3-updates');
 
@@ -65,6 +66,7 @@ const MIME_TYPES = {
 };
 
 let jobRunning = false;
+let stopDaily = () => {};
 let jobChild = null;
 let jobCancelled = false;
 const sseClients = new Set();
@@ -646,6 +648,11 @@ server.listen(PORT, HOST, () => {
     }
     console.log('Stop: Ctrl+C here, or in another terminal: npm run gui:stop');
 
+    stopDaily = startDailySchedule({
+        isBusy: () => jobRunning,
+        setBusy: (value) => { jobRunning = value; },
+    }).stop;
+
     if (process.env.LOGA3_OPEN_BROWSER === '1' || process.env.LOGA3_OPEN_BROWSER === 'true') {
         const opener = process.platform === 'win32'
             ? 'cmd'
@@ -661,6 +668,7 @@ server.listen(PORT, HOST, () => {
 
 function shutdown(signal) {
     console.log(`\n🛑 ${signal} — shutting down server...`);
+    try { stopDaily(); } catch { /* ignore */ }
 
     for (const client of sseClients) {
         try { client.end(); } catch { /* ignore */ }
