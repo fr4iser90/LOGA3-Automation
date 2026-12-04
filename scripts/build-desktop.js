@@ -138,10 +138,7 @@ async function fetchNode(target, cacheDir) {
         const extractTo = path.join(cacheDir, name);
         if (!fs.existsSync(path.join(extractTo, 'node.exe'))) {
             rmrf(extractTo);
-            run('powershell', [
-                '-NoProfile', '-Command',
-                `Expand-Archive -Path '${zip.replace(/'/g, "''")}' -DestinationPath '${cacheDir.replace(/'/g, "''")}' -Force`,
-            ], { shell: false });
+            run('tar', ['-xf', zip, '-C', cacheDir], { shell: false });
         }
         return extractTo;
     }
