@@ -212,7 +212,7 @@ loga3 sync — convert PDFs already in the download folder and, if Google
   env is set and the shifts changed, update that calendar.
   Without GOOGLE_CALENDAR_ID and GOOGLE_SERVICE_ACCOUNT_FILE, sync does nothing.
 
-loga3 daily — fetch the next 3 months (LOGA3_DAILY_NEXT), then sync.
+loga3 daily — fetch the current month plus the next 3 (LOGA3_DAILY_NEXT), then sync.
   LOGA3_DAILY_AT=HH:MM runs this every day inside the GUI/Docker process.
 `);
 }

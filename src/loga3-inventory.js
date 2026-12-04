@@ -141,6 +141,18 @@ function getNextNMonths(count, referenceDate = new Date()) {
     return targets;
 }
 
+/**
+ * Current month, then the next N months, oldest first.
+ * Example (4 Dec 2026, n=3): Dec 2026 → Jan 2027 → Feb 2027 → Mar 2027
+ */
+function getDailyMonths(nextCount, referenceDate = new Date()) {
+    const current = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1);
+    return [
+        { month: current.getMonth() + 1, year: current.getFullYear() },
+        ...getNextNMonths(nextCount, referenceDate),
+    ];
+}
+
 /** LOGA3_HEADLESS=1|0 overrides config; else config.browser.headless; else false. */
 function resolveHeadless(browserConfig = {}) {
     const env = process.env.LOGA3_HEADLESS;
@@ -160,5 +172,6 @@ module.exports = {
     getAvailableYears,
     getLastNMonths,
     getNextNMonths,
+    getDailyMonths,
     resolveHeadless,
 };

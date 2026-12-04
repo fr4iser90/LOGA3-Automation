@@ -15,7 +15,7 @@ require('dotenv').config({
 });
 
 const Loga3Complete = require('./loga3-complete');
-const { getNextNMonths } = require('./loga3-inventory');
+const { getDailyMonths } = require('./loga3-inventory');
 const { applySettingsToEnv } = require('./loga3-settings');
 const { t } = require('./loga3-i18n');
 const { loadShiftEntries } = require('./loga3-shifts');
@@ -77,7 +77,7 @@ async function runSync(options = {}) {
 async function runDaily(options = {}) {
     const targets = options.targets && options.targets.length
         ? options.targets
-        : getNextNMonths(Number(process.env.LOGA3_DAILY_NEXT) || 3);
+        : getDailyMonths(Number(process.env.LOGA3_DAILY_NEXT) || 3);
     console.log(t('dailyStart', { months: monthList(targets) }));
     await fetchMonths(targets);
     return runSync({ targets });

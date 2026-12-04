@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { parseCliOptions } = require('../src/loga3-cli-args');
 const { parseDailyAt, msUntilNext } = require('../src/loga3-daily-schedule');
+const { getDailyMonths } = require('../src/loga3-inventory');
 const { extractTextFromPdfBuffer } = require('../src/loga3-pdf-text');
 const { loadConverterFns } = require('../src/loga3-shifts');
 const {
@@ -178,6 +179,12 @@ function testJwtAndSchedule() {
     assert.strictEqual(syncCmd.command, 'sync');
     assert.strictEqual(dailyCmd.command, 'daily');
     assert.strictEqual(dailyCmd.targets.length, 3);
+    assert.deepStrictEqual(getDailyMonths(3, new Date(2026, 11, 4)), [
+        { month: 12, year: 2026 },
+        { month: 1, year: 2027 },
+        { month: 2, year: 2027 },
+        { month: 3, year: 2027 },
+    ]);
     console.log('PASS jwt, schedule, and CLI commands');
 }
 

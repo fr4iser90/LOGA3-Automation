@@ -4,9 +4,12 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     image: loga3:local
+    # Host user "docker" (uid 1001). The image user pwuser (1000) cannot write the mounted folders.
+    user: "1001:987"
     ports:
       - "${LOGA3_GUI_PORT:-3847}:3847"
     environment:
+      TZ: Europe/Berlin
       LOGA3_GUI_HOST: "0.0.0.0"
       LOGA3_GUI_PORT: "3847"
       LOGA3_HEADLESS: "${LOGA3_HEADLESS:-1}"
