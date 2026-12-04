@@ -61,7 +61,7 @@ jobs:
         run: npm run package:linux
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-linux-appimage
           path: |
@@ -87,7 +87,7 @@ jobs:
         run: npm run package:win
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-windows-exe
           path: dist/loga3-win-x64.zip
@@ -113,7 +113,7 @@ jobs:
         run: npm run package:mac
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-mac-arm64
           path: dist/loga3-mac-arm64.zip
@@ -139,7 +139,7 @@ jobs:
         run: npm run package:mac-x64
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-mac-x64
           path: dist/loga3-mac-x64.zip
