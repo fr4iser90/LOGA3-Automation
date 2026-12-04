@@ -1,6 +1,6 @@
 {
   "name": "loga3",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "main": "src/loga3-automation.js",
   "bin": {
     "loga3": "bin/loga3.js"
@@ -26,6 +26,8 @@
     "test": "npm run test:sync && npm run test:download && npm run test:desktop-stage",
     "package:linux": "node scripts/build-desktop.js --target linux",
     "package:win": "node scripts/build-desktop.js --target win32",
+    "package:mac": "node scripts/build-desktop.js --target darwin-arm64",
+    "package:mac-x64": "node scripts/build-desktop.js --target darwin-x64",
     "package:desktop": "node scripts/build-desktop.js"
   },
   "keywords": [],

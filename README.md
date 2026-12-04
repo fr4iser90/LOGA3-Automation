@@ -14,10 +14,13 @@ Desktop packages (Chromium included — large files):
 [![Windows](https://img.shields.io/badge/download-Windows-0078D4?logo=windows&logoColor=white)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-win-x64.zip)
 [![Linux](https://img.shields.io/badge/download-Linux%20.tar.gz-FCC624?logo=linux&logoColor=black)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-linux-x64.tar.gz)
 [![AppImage](https://img.shields.io/badge/download-AppImage-2CA5E0?logo=linux&logoColor=white)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest)
+[![Mac](https://img.shields.io/badge/download-macOS-000000?logo=apple&logoColor=white)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-mac-arm64.zip)
 
 | Platform | File |
 |----------|------|
 | Windows | [`loga3-win-x64.zip`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-win-x64.zip) — unzip, run `Loga3.exe` |
+| Mac Apple Silicon | [`loga3-mac-arm64.zip`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-mac-arm64.zip) — unzip, double-click `Loga3`. If macOS blocks it: right-click → Open |
+| Mac Intel | [`loga3-mac-x64.zip`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-mac-x64.zip) |
 | Linux | [`loga3-linux-x64.tar.gz`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-linux-x64.tar.gz) |
 | Linux AppImage | on the [latest release](https://github.com/fr4iser90/LOGA3-Automation/releases/latest) (`Loga3-*-x86_64.AppImage`) |
 
@@ -80,7 +83,7 @@ Optional instead of the GUI: `cp .env.example .env` and set `LOGA3_BASE_URL` / `
 | `download` / `download:lastN` / `download:nextN` | Download PDFs |
 | `debug:content` | Navigate months without export |
 | `test` | Unit tests |
-| `package:linux` / `package:win` | Build desktop packages |
+| `package:linux` / `package:win` / `package:mac` | Build desktop packages |
 
 ## Layout
 
@@ -112,7 +115,7 @@ GUI binds to `127.0.0.1` by default. Add auth before exposing it on a network.
 |----------|------|------|
 | `ci.yml` | PR / push `main` | Tests + Docker build |
 | `docker-publish.yml` | `main` / tags `v*` | Image → GHCR |
-| `desktop.yml` | PR / push / tags `v*` | AppImage + Windows zip; release on tags |
+| `desktop.yml` | PR / push / tags `v*` | AppImage, Windows zip, Mac zip; release when `package.json` version has no tag yet |
 
 Desktop packages are large (Chromium). Prefer Docker for servers.
 

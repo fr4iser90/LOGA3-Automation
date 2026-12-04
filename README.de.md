@@ -14,10 +14,13 @@ Desktop-Pakete (inkl. Chromium — große Dateien):
 [![Windows](https://img.shields.io/badge/download-Windows-0078D4?logo=windows&logoColor=white)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-win-x64.zip)
 [![Linux](https://img.shields.io/badge/download-Linux%20.tar.gz-FCC624?logo=linux&logoColor=black)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-linux-x64.tar.gz)
 [![AppImage](https://img.shields.io/badge/download-AppImage-2CA5E0?logo=linux&logoColor=white)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest)
+[![Mac](https://img.shields.io/badge/download-macOS-000000?logo=apple&logoColor=white)](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-mac-arm64.zip)
 
 | Plattform | Datei |
 |-----------|--------|
 | Windows | [`loga3-win-x64.zip`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-win-x64.zip) — entpacken, `Loga3.exe` starten |
+| Mac Apple Silicon | [`loga3-mac-arm64.zip`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-mac-arm64.zip) — entpacken, `Loga3` doppelklicken. Blockiert macOS die Datei: Rechtsklick → Öffnen |
+| Mac Intel | [`loga3-mac-x64.zip`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-mac-x64.zip) |
 | Linux | [`loga3-linux-x64.tar.gz`](https://github.com/fr4iser90/LOGA3-Automation/releases/latest/download/loga3-linux-x64.tar.gz) |
 | Linux AppImage | unter [Latest Release](https://github.com/fr4iser90/LOGA3-Automation/releases/latest) (`Loga3-*-x86_64.AppImage`) |
 
@@ -80,7 +83,7 @@ Optional statt GUI: `cp .env.example .env` und `LOGA3_BASE_URL` / `LOGA3_USERNAM
 | `download` / `download:lastN` / `download:nextN` | PDFs laden |
 | `debug:content` | Monate navigieren ohne Export |
 | `test` | Unit-Tests |
-| `package:linux` / `package:win` | Desktop-Pakete bauen |
+| `package:linux` / `package:win` / `package:mac` | Desktop-Pakete bauen |
 
 ## Projektstruktur
 
@@ -112,7 +115,7 @@ GUI standardmäßig auf `127.0.0.1`. Vor Netz-Freigabe Auth vorsehen.
 |----------|------|-----|
 | `ci.yml` | PR / push `main` | Tests + Docker-Build |
 | `docker-publish.yml` | `main` / Tags `v*` | Image → GHCR |
-| `desktop.yml` | PR / push / Tags `v*` | AppImage + Windows-Zip; bei Tags Release |
+| `desktop.yml` | PR / push / Tags `v*` | AppImage, Windows-Zip, Mac-Zip; Release, sobald die Version in `package.json` noch keinen Tag hat |
 
 Desktop-Pakete sind groß (Chromium). Server: Docker bevorzugen.
 

@@ -12,6 +12,37 @@ permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Release needed
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish when this version has no tag yet
+        id: decide
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v${version}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --tags origin "refs/tags/${tag}" | grep -q .; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
   linux-appimage:
     name: Linux AppImage
     runs-on: ubuntu-latest
@@ -62,10 +93,62 @@ jobs:
           path: dist/loga3-win-x64.zip
           if-no-files-found: error
 
+  mac-arm64:
+    name: macOS Apple Silicon
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Mac Apple Silicon
+        run: npm run package:mac
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: loga3-mac-arm64
+          path: dist/loga3-mac-arm64.zip
+          if-no-files-found: error
+
+  mac-x64:
+    name: macOS Intel
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Mac Intel
+        run: npm run package:mac-x64
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: loga3-mac-x64
+          path: dist/loga3-mac-x64.zip
+          if-no-files-found: error
+
   release:
     name: Attach to GitHub Release
-    needs: [linux-appimage, windows-exe]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, linux-appimage, windows-exe, mac-arm64, mac-x64]
+    if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Download Linux artifacts
@@ -80,9 +163,23 @@ jobs:
           name: loga3-windows-exe
           path: release
 
+      - name: Download Mac Apple Silicon
+        uses: actions/download-artifact@v4
+        with:
+          name: loga3-mac-arm64
+          path: release
+
+      - name: Download Mac Intel
+        uses: actions/download-artifact@v4
+        with:
+          name: loga3-mac-x64
+          path: release
+
       - name: Publish release assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: release/*
           generate_release_notes: true
         env:

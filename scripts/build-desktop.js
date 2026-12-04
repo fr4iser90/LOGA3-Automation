@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * Assemble portable desktop packages (must run on the target OS):
- *   node scripts/build-desktop.js --target linux   # → AppImage + tar.gz
- *   node scripts/build-desktop.js --target win32   # → zip with Loga3.exe
+ *   node scripts/build-desktop.js --target linux         # → AppImage + tar.gz
+ *   node scripts/build-desktop.js --target win32         # → zip with Loga3.exe
+ *   node scripts/build-desktop.js --target darwin-arm64  # → zip (Apple Silicon)
+ *   node scripts/build-desktop.js --target darwin-x64    # → zip (Intel)
  */
 const fs = require('fs');
 const path = require('path');
@@ -37,8 +39,9 @@ function parseArgs(argv) {
         if (argv[i] === '--target' && argv[i + 1]) target = argv[++i];
         if (argv[i] === '--stage-only') stageOnly = true;
     }
-    if (!stageOnly && !['linux', 'win32'].includes(target)) {
-        throw new Error(`Unsupported --target ${target} (use linux|win32)`);
+    const allowed = ['linux', 'win32', 'darwin-arm64', 'darwin-x64'];
+    if (!stageOnly && !allowed.includes(target)) {
+        throw new Error(`Unsupported --target ${target} (use ${allowed.join('|')})`);
     }
     return { target, stageOnly };
 }
@@ -106,10 +109,12 @@ function writeDesktopReadme(dir, kind) {
 
 1. Starten:
    - Windows: Loga3.exe doppelklicken
+   - Mac: Loga3 doppelklicken. Blockiert macOS die Datei, Rechtsklick → Öffnen
    - Linux: chmod +x Loga3-*.AppImage && ./Loga3-*.AppImage
 2. Im Browser öffnet sich die Oberfläche (sonst http://127.0.0.1:3847)
 3. Beim ersten Start: Benutzername + Passwort eingeben → Speichern
 4. Monate auswählen → „Ausgewählte laden“
+5. Kalender: Google verbindet sich direkt. Apple Kalender, Outlook und andere Programme bekommen die Datei „.ics“
 
 PDFs:
    - Windows: Ordner downloads/ neben Loga3.exe
@@ -137,6 +142,23 @@ async function fetchNode(target, cacheDir) {
                 '-NoProfile', '-Command',
                 `Expand-Archive -Path '${zip.replace(/'/g, "''")}' -DestinationPath '${cacheDir.replace(/'/g, "''")}' -Force`,
             ], { shell: false });
+        }
+        return extractTo;
+    }
+
+    if (target === 'darwin-arm64' || target === 'darwin-x64') {
+        const arch = target.endsWith('arm64') ? 'arm64' : 'x64';
+        const name = `node-v${NODE_VERSION}-darwin-${arch}`;
+        const tar = path.join(cacheDir, `${name}.tar.gz`);
+        const url = `https://nodejs.org/dist/v${NODE_VERSION}/${name}.tar.gz`;
+        if (!fs.existsSync(tar)) {
+            console.log(`Downloading ${url}`);
+            await download(url, tar);
+        }
+        const extractTo = path.join(cacheDir, name);
+        if (!fs.existsSync(path.join(extractTo, 'bin', 'node'))) {
+            rmrf(extractTo);
+            run('tar', ['-xzf', tar, '-C', cacheDir], { shell: false });
         }
         return extractTo;
     }
@@ -319,6 +341,56 @@ async function buildWin32() {
     return zipPath;
 }
 
+async function buildDarwin(arch) {
+    if (process.platform !== 'darwin') {
+        throw new Error('Mac packages must be built on macOS (Playwright Chromium is OS-specific)');
+    }
+
+    const nodeArch = arch === 'arm64' ? 'arm64' : 'x64';
+    const outName = `loga3-mac-${nodeArch}`;
+    const outDir = path.join(DIST, outName);
+    rmrf(outDir);
+    mkdirp(outDir);
+
+    const nodeDir = await fetchNode(`darwin-${nodeArch}`, path.join(DIST, 'cache'));
+    copyRecursive(nodeDir, path.join(outDir, 'node'));
+
+    const appDir = path.join(outDir, 'app');
+    stageApp(appDir);
+    installBrowsers(outDir, appDir);
+
+    copyRecursive(path.join(ROOT, '.env.example'), path.join(outDir, '.env.example'));
+    writeDesktopReadme(outDir, 'macOS');
+    mkdirp(path.join(outDir, 'downloads'));
+    mkdirp(path.join(outDir, 'logs'));
+
+    const entry = path.join(ROOT, 'scripts', 'desktop-entry.js');
+    const exeOut = path.join(outDir, 'Loga3');
+    run('npx', [
+        '--yes', '@yao-pkg/pkg@5.16.1',
+        entry,
+        '--targets', `node20-macos-${nodeArch}`,
+        '--output', exeOut,
+    ]);
+    try { fs.chmodSync(exeOut, 0o755); } catch { /* ignore */ }
+
+    fs.writeFileSync(path.join(outDir, 'Loga3.command'), [
+        '#!/bin/bash',
+        'cd "$(dirname "$0")"',
+        'export LOGA3_PORTABLE_ROOT="$(pwd)"',
+        'export LOGA3_BUNDLE_ROOT="$(pwd)"',
+        'exec "$(pwd)/node/bin/node" "$(pwd)/app/desktop-entry.js"',
+        '',
+    ].join('\n'), { mode: 0o755 });
+
+    const zipPath = path.join(DIST, `${outName}.zip`);
+    rmrf(zipPath);
+    run('ditto', ['-c', '-k', '--keepParent', outDir, zipPath], { shell: false });
+
+    console.log(`\nMac package: ${zipPath}`);
+    return zipPath;
+}
+
 async function buildLinux() {
     if (process.platform !== 'linux') {
         throw new Error('Linux AppImage must be built on Linux (Playwright Chromium is OS-specific)');
@@ -444,6 +516,8 @@ async function main() {
     }
     console.log(`Building desktop package for ${target} (Node ${NODE_VERSION})...`);
     if (target === 'win32') await buildWin32();
+    else if (target === 'darwin-arm64') await buildDarwin('arm64');
+    else if (target === 'darwin-x64') await buildDarwin('x64');
     else await buildLinux();
 }
 
