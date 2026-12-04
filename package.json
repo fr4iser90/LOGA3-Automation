@@ -37,6 +37,6 @@
   "dependencies": {
     "dotenv": "^17.2.2",
     "pdfjs-dist": "^3.11.174",
-    "playwright": "^1.58.1"
+    "playwright": "^1.65.1"
   }
 }
