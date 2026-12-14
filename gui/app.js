@@ -108,6 +108,14 @@ let lastCheckedLatest = '';
 const selectedMonths = new Set();
 const UPDATE_DISMISS_KEY = 'loga3UpdateDismissed';
 
+function t(key, vars = {}) {
+  let text = messages[key] || key;
+  for (const [name, value] of Object.entries(vars)) {
+    text = text.replace(new RegExp(`\\{${name}\\}`, 'g'), String(value));
+  }
+  return text;
+}
+
 function closeUpdateModal() {
   if (updateModal) updateModal.hidden = true;
   pendingUpdateUrl = '';
@@ -258,7 +266,7 @@ async function api(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    const err = new Error(data.error || t('errRequest'));
+    const err = new Error(data.error || data.message || t('errRequest'));
     err.needsSetup = Boolean(data.needsSetup);
     throw err;
   }
