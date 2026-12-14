@@ -61,7 +61,7 @@ jobs:
         run: npm run package:linux
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-linux-appimage
           path: |
@@ -109,14 +109,14 @@ jobs:
           Compress-Archive -Path dist/loga3-win-x64/* -DestinationPath dist/loga3-win-x64.zip -Force
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-windows-exe
           path: dist/loga3-win-x64.zip
           if-no-files-found: error
 
       - name: Upload installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-windows-installer
           path: dist/Loga3-Setup-*-x64.exe
@@ -152,7 +152,7 @@ jobs:
         run: bash scripts/macos-sign-notarize.sh dist/loga3-mac-arm64 dist/loga3-mac-arm64.zip
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-mac-arm64
           path: dist/loga3-mac-arm64.zip
@@ -188,7 +188,7 @@ jobs:
         run: bash scripts/macos-sign-notarize.sh dist/loga3-mac-x64 dist/loga3-mac-x64.zip
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loga3-mac-x64
           path: dist/loga3-mac-x64.zip
