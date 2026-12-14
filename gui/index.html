@@ -116,7 +116,29 @@
           <button id="createCalendarBtn" type="button" hidden disabled data-i18n="createCalendar">Neuer Kalender</button>
           <button id="syncBtn" type="button" class="primary" hidden disabled data-i18n="syncCalendar">Kalender synchronisieren</button>
         </div>
-        <p id="googleSyncHint" class="hint" data-i18n="googleSyncHint">Empfohlen: eigenen Kalender „Dienstplan“. Sync löscht im gewählten Kalender alle Termine im Schicht-Zeitraum und legt sie neu an.</p>
+        <p id="googleSyncHint" class="hint" data-i18n="googleSyncHint">Empfohlen: eigenen Kalender „Dienstplan“. Der Sync ersetzt nur von der App angelegte Termine im Schicht-Zeitraum — persönliche Termine bleiben erhalten.</p>
+
+        <div class="daily-sync-block">
+          <h4 data-i18n="dailyGoogleTitle">Tägliche Automatik mit Google</h4>
+          <!-- Text gehört zu converter/src/googleDaily.js (dynamischer Zustand), daher kein data-i18n -->
+          <p id="dailyGoogleStatus" class="field-hint">Nicht verbunden — der tägliche Lauf kann dann nicht zu Google schreiben.</p>
+          <div class="export-bar">
+            <button id="dailyGoogleConnectBtn" type="button" class="primary" data-i18n="dailyGoogleConnect">Für tägliche Automatik verbinden</button>
+            <button id="dailyGoogleDisconnectBtn" type="button" hidden data-i18n="dailyGoogleDisconnect">Trennen</button>
+          </div>
+          <label id="dailyGoogleCalendarWrap" hidden>
+            <span data-i18n="dailyGoogleCalendarLabel">Kalender für den Auto-Sync</span>
+            <select id="dailyGoogleCalendarSelect"></select>
+          </label>
+          <div id="dailyGoogleClientWrap" hidden>
+            <label>
+              <span data-i18n="dailyGoogleClientIdLabel">Google-Desktop-Client-ID</span>
+              <input id="dailyGoogleClientIdInput" type="text" placeholder="…apps.googleusercontent.com" autocomplete="off">
+            </label>
+            <p class="field-hint" data-i18n="dailyGoogleClientIdHint">Einmalig vom Maintainer gesetzt — Anleitung: docs/GOOGLE-OAUTH-CHECKLIST.md.</p>
+          </div>
+          <p id="dailyGoogleMsg" class="convert-status" hidden></p>
+        </div>
       </div>
 
       <details class="collapsible support-request" id="supportRequestDetails">

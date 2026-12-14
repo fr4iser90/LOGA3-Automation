@@ -14,6 +14,8 @@ const { extractTextFromPdfBuffer } = require('../src/loga3-pdf-text');
 const { loadConverterFns } = require('../src/loga3-shifts');
 const {
     readGoogleConfig,
+    readSavedOAuthConfig,
+    resolveSyncConfig,
     shiftFingerprint,
     buildGoogleEvent,
     isOwnedEvent,
@@ -22,6 +24,7 @@ const {
     syncShifts,
     IMPORT_MARKER,
 } = require('../src/loga3-calendar-sync');
+const { saveGoogleOAuth, loadGoogleOAuth, oauthFilePath } = require('../src/loga3-google-oauth');
 
 const TINY_PDF = Buffer.from(`%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
@@ -70,12 +73,134 @@ async function testConfigSkipped() {
         () => readGoogleConfig({ GOOGLE_CALENDAR_ID: 'abc.calendar.google.com' }),
         /GOOGLE_CALENDAR_ID/
     );
-    const skipped = await syncShifts([sampleEntry()], {
-        env: {},
-        stateFile: path.join(os.tmpdir(), 'loga3-sync-unused.json'),
-    });
-    assert.deepStrictEqual(skipped, { skipped: true, reason: 'not-configured' });
+    const previous = process.env.LOGA3_PORTABLE_ROOT;
+    process.env.LOGA3_PORTABLE_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'loga3-empty-'));
+    try {
+        const skipped = await syncShifts([sampleEntry()], {
+            env: {},
+            stateFile: path.join(os.tmpdir(), 'loga3-sync-unused.json'),
+        });
+        assert.deepStrictEqual(skipped, { skipped: true, reason: 'not-configured' });
+    } finally {
+        if (previous === undefined) delete process.env.LOGA3_PORTABLE_ROOT;
+        else process.env.LOGA3_PORTABLE_ROOT = previous;
+    }
     console.log('PASS sync stays off without Google settings');
+}
+
+function mockResponse(status, body) {
+    const text = typeof body === 'string' ? body : JSON.stringify(body ?? {});
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        async text() { return text; },
+        async json() { return JSON.parse(text); },
+    };
+}
+
+async function testOAuthSyncPath() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loga3-oauth-'));
+    const previous = process.env.LOGA3_PORTABLE_ROOT;
+    process.env.LOGA3_PORTABLE_ROOT = dir;
+    try {
+        saveGoogleOAuth({
+            clientId: 'test-client.apps.googleusercontent.com',
+            refreshToken: 'test-refresh',
+            calendarId: 'dienstplan@group.calendar.google.com',
+        });
+        const saved = loadGoogleOAuth();
+        assert.strictEqual(saved.refreshToken, 'test-refresh');
+        assert.strictEqual(saved.calendarId, 'dienstplan@group.calendar.google.com');
+
+        const calls = [];
+        const fetchImpl = async (rawUrl, init = {}) => {
+            const url = String(rawUrl);
+            const method = init.method || 'GET';
+            calls.push(`${method} ${url}`);
+            if (url === 'https://oauth2.googleapis.com/token') {
+                assert.ok(String(init.body).includes('grant_type=refresh_token'));
+                assert.ok(String(init.body).includes('client_id=test-client'));
+                return mockResponse(200, { access_token: 'tok-1', expires_in: 3600 });
+            }
+            if (method === 'GET' && url.includes('/events?')) {
+                return mockResponse(200, {
+                    items: [
+                        {
+                            id: 'owned-1',
+                            extendedProperties: { private: { loga3: '1' } },
+                            start: { dateTime: '2026-12-01T07:35:00' },
+                        },
+                        { id: 'foreign-1', description: 'Geburtstag', start: { dateTime: '2026-12-02T00:00:00' } },
+                    ],
+                });
+            }
+            if (method === 'DELETE') return mockResponse(204, null);
+            if (method === 'POST' && url.includes('/events')) {
+                const event = JSON.parse(init.body);
+                calls.push(`insert:${event.summary}`);
+                assert.strictEqual(event.extendedProperties.private.loga3, '1');
+                return mockResponse(200, { id: 'new-1' });
+            }
+            throw new Error(`unexpected call: ${method} ${url}`);
+        };
+
+        const result = await syncShifts([sampleEntry()], {
+            env: {},
+            stateFile: path.join(dir, 'state.json'),
+            fetchImpl,
+        });
+        assert.strictEqual(result.changed, true);
+        assert.strictEqual(result.deleted, 1);
+        assert.ok(calls.some((line) => line.startsWith('insert:F 07:35')));
+        const encodedCalendar = encodeURIComponent('dienstplan@group.calendar.google.com');
+        assert.ok(calls.includes(
+            `DELETE https://www.googleapis.com/calendar/v3/calendars/${encodedCalendar}/events/owned-1`
+        ));
+        // foreign events are never deleted on the server path either
+        assert.ok(!calls.some((line) => line.includes('foreign-1')));
+    } finally {
+        if (previous === undefined) delete process.env.LOGA3_PORTABLE_ROOT;
+        else process.env.LOGA3_PORTABLE_ROOT = previous;
+    }
+    console.log('PASS daily sync via saved OAuth refresh token');
+}
+
+async function testOAuthExpiredAndPrecedence() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loga3-oauth2-'));
+    const previous = process.env.LOGA3_PORTABLE_ROOT;
+    process.env.LOGA3_PORTABLE_ROOT = dir;
+    try {
+        saveGoogleOAuth({ clientId: 'c', refreshToken: 'r', calendarId: 'cal' });
+
+        // 1) invalid_grant → friendly, actionable message
+        await assert.rejects(
+            () => syncShifts([sampleEntry()], {
+                env: {},
+                stateFile: path.join(dir, 'state.json'),
+                fetchImpl: async () => mockResponse(400, { error: 'invalid_grant', error_description: 'Bad Request' }),
+            }),
+            /neu verbinden|reconnect/i
+        );
+
+        // 2) no calendar chosen → treated as not configured
+        saveGoogleOAuth({ clientId: 'c', refreshToken: 'r', calendarId: '' });
+        const skipped = await syncShifts([sampleEntry()], { env: {}, stateFile: path.join(dir, 's2.json') });
+        assert.deepStrictEqual(skipped, { skipped: true, reason: 'not-configured' });
+
+        // 3) service-account env wins over a saved OAuth token
+        const keyFile = path.join(dir, 'key.json');
+        fs.writeFileSync(keyFile, '{}');
+        const config = resolveSyncConfig({
+            GOOGLE_CALENDAR_ID: 'test.calendar.google.com',
+            GOOGLE_SERVICE_ACCOUNT_FILE: keyFile,
+        });
+        assert.strictEqual(config.mode, 'service');
+        assert.strictEqual(readSavedOAuthConfig(), null);
+    } finally {
+        if (previous === undefined) delete process.env.LOGA3_PORTABLE_ROOT;
+        else process.env.LOGA3_PORTABLE_ROOT = previous;
+    }
+    console.log('PASS OAuth expiry message, calendar requirement, and env precedence');
 }
 
 async function testChangeDetection() {
@@ -215,6 +340,8 @@ async function main() {
     testDockerPathFallback();
     await testConfigSkipped();
     await testChangeDetection();
+    await testOAuthSyncPath();
+    await testOAuthExpiredAndPrecedence();
     testEventShape();
     testJwtAndSchedule();
     await testParserImport();

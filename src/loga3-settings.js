@@ -99,6 +99,7 @@ function loadSettings() {
             baseUrl: normalizeBaseUrl(data.baseUrl),
             headless: data.headless === undefined ? null : Boolean(data.headless),
             dailyAt: readDailyAt(data.dailyAt),
+            googleDesktopClientId: String(data.googleDesktopClientId || '').trim(),
             locale: normalizeLocale(data.locale) || null,
             convert: normalizeConvert(data.convert || {}),
         };
@@ -109,10 +110,20 @@ function loadSettings() {
             baseUrl: '',
             headless: null,
             dailyAt: null,
+            googleDesktopClientId: '',
             locale: null,
             convert: normalizeConvert({}),
         };
     }
+}
+
+/**
+ * "Desktop app" OAuth client ID for the daily-sync loopback flow (public,
+ * not a secret). Env wins so Docker/CLI can override; once the Owner creates
+ * the client it can also be baked in as a default here.
+ */
+function resolveGoogleDesktopClientId(settings = loadSettings()) {
+    return String(process.env.LOGA3_GOOGLE_CLIENT_ID_DESKTOP || settings.googleDesktopClientId || '').trim();
 }
 
 function isConfigured(settings = loadSettings()) {
@@ -137,6 +148,9 @@ function saveSettings(patch = {}) {
             : current.baseUrl,
         headless: patch.headless !== undefined ? Boolean(patch.headless) : current.headless,
         dailyAt: patch.dailyAt !== undefined ? requireDailyAt(patch.dailyAt) : current.dailyAt,
+        googleDesktopClientId: patch.googleDesktopClientId !== undefined
+            ? String(patch.googleDesktopClientId).trim()
+            : current.googleDesktopClientId,
         locale: patch.locale !== undefined
             ? (normalizeLocale(patch.locale) || current.locale || 'de')
             : current.locale,
@@ -178,6 +192,7 @@ function saveSettings(patch = {}) {
         password: next.password,
         baseUrl: next.baseUrl,
         headless: next.headless,
+        googleDesktopClientId: next.googleDesktopClientId,
         locale: next.locale,
         convert: next.convert,
     };
@@ -234,6 +249,7 @@ function getPublicSettings() {
         baseUrl: resolveBaseUrl(settings.baseUrl),
         headless,
         dailyAt: typeof settings.dailyAt === 'string' ? settings.dailyAt : '',
+        googleDesktopClientId: resolveGoogleDesktopClientId(settings),
         locale,
         convert: settings.convert,
         source: envConfigured ? 'env' : (settings.username ? 'gui' : 'none'),
@@ -262,6 +278,10 @@ function applySettingsToEnv(env = process.env) {
     if (typeof settings.dailyAt === 'string') {
         env.LOGA3_DAILY_AT = settings.dailyAt;
     }
+    const desktopClientId = resolveGoogleDesktopClientId(settings);
+    if (desktopClientId) {
+        env.LOGA3_GOOGLE_CLIENT_ID_DESKTOP = desktopClientId;
+    }
     if (!env.LOGA3_LOCALE && settings.locale) {
         env.LOGA3_LOCALE = settings.locale;
     } else if (!env.LOGA3_LOCALE) {
@@ -282,4 +302,5 @@ module.exports = {
     normalizeConvert,
     normalizeBaseUrl,
     resolveBaseUrl,
+    resolveGoogleDesktopClientId,
 };

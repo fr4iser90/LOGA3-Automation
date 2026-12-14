@@ -878,6 +878,17 @@ button.linkish:hover:not(:disabled) {
   }
 }
 
+.daily-sync-block {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border);
+}
+
+.daily-sync-block h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
 .app-footer {
   margin-top: 2rem;
   padding-top: 0.75rem;

@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { getSettingsDir } = require('./loga3-settings');
+const { loadGoogleOAuth, refreshAccessToken } = require('./loga3-google-oauth');
 
 const IMPORT_MARKER = 'Automatisch importiert aus Dienstplan';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -217,8 +218,7 @@ async function errorText(resp) {
     return text.replace(/\s+/g, ' ').slice(0, 240);
 }
 
-async function createGoogleApi(config, fetchImpl = fetch) {
-    const key = readServiceAccount(config.keyFile);
+async function serviceAccountAccessToken(key, fetchImpl) {
     const assertion = signServiceAccountJwt(key);
     const tokenResp = await fetchImpl(TOKEN_URL, {
         method: 'POST',
@@ -233,10 +233,35 @@ async function createGoogleApi(config, fetchImpl = fetch) {
     }
     const tokenJson = await tokenResp.json();
     if (!tokenJson.access_token) throw new Error('Google-Anmeldung lieferte kein access_token.');
-    const token = tokenJson.access_token;
+    return tokenJson.access_token;
+}
+
+/**
+ * Calendar API client for both auth modes:
+ *  - mode 'service': service-account JWT (Docker/CLI env)
+ *  - mode 'oauth':   refresh token from the GUI loopback flow (desktop daily job)
+ * The access token is fetched once and reused for the run.
+ */
+async function createGoogleApi(config, fetchImpl = fetch) {
+    let cachedToken = null;
+    async function getAccessToken() {
+        if (cachedToken) return cachedToken;
+        if (config.mode === 'oauth') {
+            cachedToken = await refreshAccessToken({
+                clientId: config.clientId,
+                refreshToken: config.refreshToken,
+                fetchImpl,
+            });
+        } else {
+            cachedToken = await serviceAccountAccessToken(readServiceAccount(config.keyFile), fetchImpl);
+        }
+        return cachedToken;
+    }
+
     const base = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(config.calendarId)}`;
 
     async function request(url, options = {}) {
+        const token = await getAccessToken();
         const resp = await fetchImpl(url, {
             method: options.method || 'GET',
             headers: {
@@ -294,12 +319,34 @@ function writeState(file, state) {
     fs.writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
 }
 
+/** Desktop daily sync: OAuth refresh token saved through the GUI loopback flow. */
+function readSavedOAuthConfig() {
+    const saved = loadGoogleOAuth();
+    if (!saved || !saved.calendarId) return null;
+    return {
+        mode: 'oauth',
+        clientId: saved.clientId,
+        refreshToken: saved.refreshToken,
+        calendarId: saved.calendarId,
+    };
+}
+
+/**
+ * Auth precedence: explicit service-account env (Docker/CLI) → OAuth refresh
+ * token saved via GUI (desktop daily job) → nothing configured.
+ */
+function resolveSyncConfig(env = process.env) {
+    const service = readGoogleConfig(env);
+    if (service) return { ...service, mode: 'service' };
+    return readSavedOAuthConfig();
+}
+
 /**
  * @param {object[]} entries
  * @param {{ env?: NodeJS.ProcessEnv, stateFile?: string, colors?: object, describe?: Function, api?: object, fetchImpl?: Function }} [options]
  */
 async function syncShifts(entries, options = {}) {
-    const config = readGoogleConfig(options.env || process.env);
+    const config = resolveSyncConfig(options.env || process.env);
     if (!config) return { skipped: true, reason: 'not-configured' };
     if (!entries || !entries.length) return { skipped: true, reason: 'no-entries' };
 
@@ -352,6 +399,8 @@ async function syncShifts(entries, options = {}) {
 module.exports = {
     IMPORT_MARKER,
     readGoogleConfig,
+    readSavedOAuthConfig,
+    resolveSyncConfig,
     shiftFingerprint,
     addDays,
     groupByMonth,

@@ -11,6 +11,7 @@ import { extractTextFromPdfBuffer } from '/converter/src/pdfText.js';
 import { parseTimeSheet } from '/converter/src/convert.js';
 import { exportToICS } from '/converter/src/icsGenerator.js';
 import { initGoogleCalendar } from '/converter/src/google.js';
+import { initDailyGoogleAutomation } from '/converter/src/googleDaily.js';
 import {
     extractMonthSummariesFromText,
     isMonthSummaryEnabled,
@@ -1072,6 +1073,10 @@ export async function initConvertTab() {
     } catch {
         // ignore
     }
+
+    // Daily-Google-Block zum Schluss: seine Labels laufen über window.t aus app.js,
+    // dessen Messages beim Start geladen werden.
+    initDailyGoogleAutomation();
 }
 
 window.refreshConvertTab = refreshConvertTab;

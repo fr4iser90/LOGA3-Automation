@@ -21,7 +21,19 @@ const {
     applySettingsToEnv,
     getSettingsDir,
     loadSettings,
+    resolveGoogleDesktopClientId,
 } = require('./loga3-settings');
+const {
+    loadGoogleOAuth,
+    saveGoogleOAuth,
+    deleteGoogleOAuth,
+    createConnectState,
+    consumeConnectState,
+    buildAuthUrl,
+    exchangeCode,
+    refreshAccessToken,
+    revokeRefreshToken,
+} = require('./loga3-google-oauth');
 const {
     listHospitals,
     readHospitalAsset,
@@ -76,6 +88,16 @@ const sseClients = new Set();
 function sendJson(res, status, payload) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(payload));
+}
+
+function sendHtml(res, status, html) {
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>LOGA3</title></head>`
+        + `<body style="font-family:sans-serif;padding:2rem;max-width:40rem">${html}</body></html>`);
+}
+
+function googleRedirectUri() {
+    return `http://127.0.0.1:${PORT}/oauth/callback`;
 }
 
 function readBody(req) {
@@ -455,6 +477,7 @@ const server = http.createServer(async (req, res) => {
                 baseUrl: body.baseUrl,
                 headless: body.headless,
                 dailyAt: body.dailyAt,
+                googleDesktopClientId: body.googleDesktopClientId,
                 locale: body.locale,
                 convert: body.convert,
             });
@@ -475,6 +498,135 @@ const server = http.createServer(async (req, res) => {
             const body = await readBody(req);
             const result = await testLogin(body);
             sendJson(res, 200, result);
+            return;
+        }
+
+        // --- Google daily-sync OAuth (loopback flow, P1-4) ---
+
+        if (url.pathname === '/oauth/callback') {
+            const code = url.searchParams.get('code');
+            const state = url.searchParams.get('state');
+            const googleError = url.searchParams.get('error');
+            if (googleError || !code || !consumeConnectState(state)) {
+                pushLog(t('googleCallbackFailed'));
+                sendHtml(res, 200, `<p>${t('googleCallbackFailed')}</p>`);
+                return;
+            }
+            try {
+                const clientId = resolveGoogleDesktopClientId();
+                const tokens = await exchangeCode({
+                    clientId,
+                    code,
+                    redirectUri: googleRedirectUri(),
+                });
+                const existing = loadGoogleOAuth();
+                saveGoogleOAuth({
+                    clientId,
+                    refreshToken: tokens.refresh_token,
+                    calendarId: existing && existing.clientId === clientId
+                        ? existing.calendarId
+                        : '',
+                });
+                pushLog(t('logGoogleConnected'));
+                sendHtml(res, 200, `<p>${t('googleCallbackOk')}</p>`);
+            } catch (error) {
+                console.error('Google OAuth callback:', error.message);
+                pushLog(t('googleCallbackFailed'));
+                sendHtml(res, 200, `<p>${t('googleCallbackFailed')}</p>`);
+            }
+            return;
+        }
+
+        if (url.pathname === '/api/google/daily/status' && req.method === 'GET') {
+            const saved = loadGoogleOAuth();
+            sendJson(res, 200, {
+                connected: Boolean(saved),
+                calendarId: saved ? saved.calendarId : '',
+                calendarConfigured: Boolean(saved && saved.calendarId),
+                clientIdConfigured: Boolean(resolveGoogleDesktopClientId()),
+                dailyAt: String(process.env.LOGA3_DAILY_AT || '').trim(),
+            });
+            return;
+        }
+
+        if (url.pathname === '/api/google/daily/connect' && req.method === 'POST') {
+            const clientId = resolveGoogleDesktopClientId();
+            if (!clientId) {
+                sendJson(res, 200, {
+                    ok: false,
+                    needsClientId: true,
+                    message: t('googleDesktopClientIdMissing'),
+                });
+                return;
+            }
+            const state = createConnectState();
+            const authUrl = buildAuthUrl({
+                clientId,
+                redirectUri: googleRedirectUri(),
+                state,
+            });
+            const opened = openPath(authUrl);
+            sendJson(res, 200, { ok: true, authUrl, opened });
+            return;
+        }
+
+        if (url.pathname === '/api/google/daily/calendars' && req.method === 'GET') {
+            const saved = loadGoogleOAuth();
+            if (!saved) {
+                sendJson(res, 409, { ok: false, message: t('googleNotConnected') });
+                return;
+            }
+            try {
+                const token = await refreshAccessToken({
+                    clientId: saved.clientId,
+                    refreshToken: saved.refreshToken,
+                });
+                const resp = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (!resp.ok) {
+                    throw new Error(`calendarList ${resp.status}`);
+                }
+                const data = await resp.json();
+                sendJson(res, 200, {
+                    ok: true,
+                    items: (data.items || []).map((cal) => ({
+                        id: cal.id,
+                        summary: cal.summary || cal.id,
+                        primary: cal.primary === true,
+                    })),
+                });
+            } catch (error) {
+                sendJson(res, 502, { ok: false, message: error.message || String(error) });
+            }
+            return;
+        }
+
+        if (url.pathname === '/api/google/daily/calendar' && req.method === 'POST') {
+            const body = await readBody(req);
+            const saved = loadGoogleOAuth();
+            if (!saved) {
+                sendJson(res, 409, { ok: false, message: t('googleNotConnected') });
+                return;
+            }
+            const calendarId = String(body.calendarId || '').trim();
+            if (!calendarId) {
+                sendJson(res, 400, { ok: false, message: t('googleCalendarRequired') });
+                return;
+            }
+            saveGoogleOAuth({ ...saved, calendarId });
+            sendJson(res, 200, { ok: true, calendarId });
+            return;
+        }
+
+        if (url.pathname === '/api/google/daily' && req.method === 'DELETE') {
+            const saved = loadGoogleOAuth();
+            if (saved) {
+                await revokeRefreshToken(saved.refreshToken);
+                deleteGoogleOAuth();
+                pushLog(t('logGoogleDisconnected'));
+            }
+            sendJson(res, 200, { ok: true });
             return;
         }
 

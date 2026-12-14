@@ -22,6 +22,18 @@ export const BUILTIN_GOOGLE_CLIENT_ID =
 const CALENDAR_SCOPES =
     'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/calendar.events';
 
+/** Same ownership markers as the server-side daily sync (src/loga3-calendar-sync.js). */
+const IMPORT_MARKER = 'Automatisch importiert aus Dienstplan';
+
+function isOwnedEvent(ev) {
+    if (!ev) return false;
+    if (ev.extendedProperties && ev.extendedProperties.private
+        && ev.extendedProperties.private.loga3 === '1') {
+        return true;
+    }
+    return String(ev.description || '').startsWith(IMPORT_MARKER);
+}
+
 let tokenClient = null;
 let accessToken = null;
 let currentClientId = null;
@@ -133,10 +145,10 @@ export function initGoogleCalendar() {
                 const selected = calendars.find((c) => c.id === selectedCalendarId);
                 if (selected && isPrimaryCalendar(selected)) {
                     const ok = confirm(
-                        'Achtung: Du synchronisierst in den Hauptkalender (Primary).\n\n'
-                        + 'Beim Sync werden ALLE Termine im Zeitraum der Schichten gelöscht und neu angelegt — '
-                        + 'auch private/manuelle Termine in diesem Kalender.\n\n'
-                        + 'Empfehlung: „Neuer Kalender“ → z. B. „Dienstplan“ anlegen und nur dort syncen.\n\n'
+                        'Du synchronisierst in den Hauptkalender (Primary).\n\n'
+                        + 'Der Sync ersetzt nur Termine, die von der App angelegt wurden — '
+                        + 'persönliche/manuelle Termine bleiben erhalten.\n\n'
+                        + 'Empfehlung: „Neuer Kalender“ → z. B. „Dienstplan“ anlegen und nur dort syncen.\n\n'
                         + 'Trotzdem in den Hauptkalender schreiben?'
                     );
                     if (!ok) return;
@@ -152,7 +164,7 @@ export function initGoogleCalendar() {
             if (googleSyncHint && !googleSyncHint.dataset.primaryWarn) {
                 googleSyncHint.textContent =
                     'Empfohlen: eigenen Kalender „Dienstplan“ (Button „Neuer Kalender“). '
-                    + 'Sync löscht im gewählten Kalender alle Termine im Schicht-Zeitraum und legt sie neu an.';
+                    + 'Der Sync ersetzt nur von der App angelegte Termine im Schicht-Zeitraum.';
             }
         } catch (error) {
             console.error('Calendar list error:', error);
@@ -319,15 +331,15 @@ function updatePrimaryCalendarHint(selectEl, calendars, hintEl) {
     if (cal && isPrimaryCalendar(cal)) {
         hintEl.dataset.primaryWarn = '1';
         hintEl.textContent =
-            '⚠️ Hauptkalender gewählt: Sync löscht dort ALLE Termine im Schicht-Zeitraum. '
-            + 'Besser „Neuer Kalender“ → „Dienstplan“ anlegen.';
+            '⚠️ Hauptkalender gewählt: Der Sync ersetzt nur App-Termine, persönliche bleiben erhalten. '
+            + 'Empfohlen bleibt ein eigener „Dienstplan“-Kalender.';
         hintEl.classList.add('warn-hint');
     } else {
         delete hintEl.dataset.primaryWarn;
         hintEl.classList.remove('warn-hint');
         hintEl.textContent =
-            'Eigener Schichtkalender empfohlen. Sync löscht im gewählten Kalender alle Termine '
-            + 'im Schicht-Zeitraum und legt sie neu an. Auswahl wird gespeichert.';
+            'Eigener Schichtkalender empfohlen. Der Sync ersetzt nur von der App angelegte Termine '
+            + 'im Schicht-Zeitraum — persönliche Termine bleiben unberührt. Auswahl wird gespeichert.';
     }
 }
 
@@ -345,7 +357,7 @@ async function createCalendar(summary) {
     return await resp.json();
 }
 
-async function deleteEventsInRange(calendarId, timeMin, timeMax) {
+async function listEventsInRange(calendarId, timeMin, timeMax) {
     const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true&maxResults=2500`;
     const resp = await fetch(url, {
         headers: {
@@ -354,22 +366,16 @@ async function deleteEventsInRange(calendarId, timeMin, timeMax) {
     });
     if (!resp.ok) throw new Error('Fehler beim Laden der Events');
     const data = await resp.json();
-    const events = data.items || [];
-    let deletedCount = 0;
-    for (const ev of events) {
-        try {
-            await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(ev.id)}`, {
-                method: 'DELETE',
-                headers: {
-                    'Authorization': 'Bearer ' + accessToken,
-                }
-            });
-            deletedCount++;
-        } catch (e) {
-            console.warn('Fehler beim Löschen eines Events:', e);
+    return data.items || [];
+}
+
+async function deleteEvent(calendarId, eventId) {
+    await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {
+        method: 'DELETE',
+        headers: {
+            'Authorization': 'Bearer ' + accessToken,
         }
-    }
-    return deletedCount;
+    });
 }
 
 async function insertEvent(calendarId, event) {
@@ -413,11 +419,49 @@ export async function syncToCalendar(calendarId) {
         const startDate = dates[0];
         const endDate = dates[dates.length - 1];
 
+        // P1-5: only delete events this app created (ownership marker).
+        // Unmarked events (personal or from an older app version) stay untouched —
+        // except in the legacy case below, where the user explicitly confirms.
         let deletedCount = 0;
+        let keptForeign = 0;
         if (startDate && endDate) {
             const timeMin = `${startDate}T00:00:00+01:00`;
             const timeMax = `${endDate}T23:59:59+01:00`;
-            deletedCount = await deleteEventsInRange(calendarId, timeMin, timeMax);
+            const events = await listEventsInRange(calendarId, timeMin, timeMax);
+            const owned = events.filter(isOwnedEvent);
+            const foreign = events.filter((ev) => !isOwnedEvent(ev));
+            if (foreign.length && !owned.length) {
+                const ok = confirm(
+                    `In diesem Kalender liegen ${foreign.length} Termine im Schicht-Zeitraum, `
+                    + 'die nicht von der App angelegt wurden (z. B. von einer älteren Version '
+                    + 'oder manuell).\n\n'
+                    + 'OK = alle diese Termine löschen und durch den aktuellen Dienstplan ersetzen '
+                    + '(nur bei einem eigenen „Dienstplan“-Kalender sinnvoll).\n'
+                    + 'Abbrechen = nichts löschen, Sync beenden.'
+                );
+                if (!ok) {
+                    alert('Sync abgebrochen — es wurde nichts gelöscht.');
+                    return;
+                }
+                for (const ev of events) {
+                    try {
+                        await deleteEvent(calendarId, ev.id);
+                        deletedCount++;
+                    } catch (e) {
+                        console.warn('Fehler beim Löschen eines Events:', e);
+                    }
+                }
+            } else {
+                for (const ev of owned) {
+                    try {
+                        await deleteEvent(calendarId, ev.id);
+                        deletedCount++;
+                    } catch (e) {
+                        console.warn('Fehler beim Löschen eines Events:', e);
+                    }
+                }
+                keptForeign = foreign.length;
+            }
         }
 
         let successCount = 0;
@@ -456,7 +500,9 @@ export async function syncToCalendar(calendarId) {
                         ? `${entry.date}T23:59:59`
                         : `${endDate}T${entry.end}:00`,
                     timeZone: 'Europe/Berlin'
-                }
+                },
+                // Ownership marker — later syncs only replace events carrying it.
+                extendedProperties: { private: { loga3: '1' } }
             };
 
             if (colors[entry.type]) {
@@ -471,7 +517,11 @@ export async function syncToCalendar(calendarId) {
             successCount++;
         }
 
-        alert(`${successCount} Einträge erfolgreich mit Google Calendar synchronisiert!\n${deletedCount} alte Einträge wurden entfernt.`);
+        let doneMessage = `${successCount} Einträge erfolgreich mit Google Calendar synchronisiert!\n${deletedCount} alte Einträge wurden entfernt.`;
+        if (keptForeign > 0) {
+            doneMessage += `\n${keptForeign} Termine im Zeitraum stammen nicht von der App und wurden nicht angetastet.`;
+        }
+        alert(doneMessage);
     } catch (error) {
         console.error('Sync error:', error);
         alert('Fehler bei der Synchronisation mit Google Calendar. Bitte versuchen Sie es erneut.');
