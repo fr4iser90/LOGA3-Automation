@@ -73,21 +73,38 @@ function main() {
         process.env.LOGA3_OPEN_BROWSER = '1';
     }
 
+    // The packaged Windows exe runs without a console window (PE subsystem
+    // GUI): terminal output is skipped, child output goes to logs/console.log.
+    // LOGA3_CONSOLE=1 forces the old visible-console behavior for debugging.
+    const guiMode = isWin && process.env.LOGA3_CONSOLE !== '1';
+    let childStdio = 'inherit';
+    if (guiMode) {
+        try {
+            const logFd = fs.openSync(path.join(data, 'logs', 'console.log'), 'a');
+            childStdio = ['ignore', logFd, logFd];
+        } catch {
+            childStdio = ['ignore', 'ignore', 'ignore'];
+        }
+    }
+    const info = (...args) => {
+        if (!guiMode) console.log(...args);
+    };
+
     const dotenvPath = path.join(data, '.env');
     const dotenvBeside = path.join(path.dirname(data), '.env');
     if (!fs.existsSync(dotenvPath) && !fs.existsSync(dotenvBeside) && !process.env.LOGA3_USERNAME) {
-        console.log('ℹ️  Optional: .env next to the AppImage — or save login in the GUI (Einstellungen).');
+        info('ℹ️  Optional: .env next to the AppImage — or save login in the GUI (Einstellungen).');
     }
 
-    console.log(`LOGA3 bundle: ${bundle}`);
-    console.log(`LOGA3 data:   ${data}`);
-    console.log(`Starting GUI via ${nodeBin}`);
+    info(`LOGA3 bundle: ${bundle}`);
+    info(`LOGA3 data:   ${data}`);
+    info(`Starting GUI via ${nodeBin}`);
 
     const child = spawn(nodeBin, [path.join(appDir, 'loga3-gui-server.js')], {
         cwd: appDir,
-        stdio: 'inherit',
+        stdio: childStdio,
         env: process.env,
-        windowsHide: false,
+        windowsHide: isWin,
     });
 
     const stop = (signal) => {

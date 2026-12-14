@@ -50,6 +50,30 @@ function normalizeBaseUrl(raw) {
     return url;
 }
 
+/** Lenient read for existing files: invalid/absent → '' (null stays null = never set). */
+function readDailyAt(raw) {
+    if (raw === undefined || raw === null) return null;
+    const value = String(raw).trim();
+    if (!value) return '';
+    const match = value.match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return '';
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour > 23 || minute > 59) return '';
+    return value;
+}
+
+/** Strict validation for GUI saves: '' disables, anything else must be HH:MM. */
+function requireDailyAt(raw) {
+    const value = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (!value) return '';
+    const lenient = readDailyAt(value);
+    if (lenient === null || lenient === '') {
+        throw new Error(t('errDailyAt'));
+    }
+    return value;
+}
+
 /**
  * LOGA3 tenant URL — never hardcode employer hosts in source.
  * Priority: LOGA3_BASE_URL env → GUI settings → loga3-config.js (caller).
@@ -74,6 +98,7 @@ function loadSettings() {
             password: String(data.password || ''),
             baseUrl: normalizeBaseUrl(data.baseUrl),
             headless: data.headless === undefined ? null : Boolean(data.headless),
+            dailyAt: readDailyAt(data.dailyAt),
             locale: normalizeLocale(data.locale) || null,
             convert: normalizeConvert(data.convert || {}),
         };
@@ -83,6 +108,7 @@ function loadSettings() {
             password: '',
             baseUrl: '',
             headless: null,
+            dailyAt: null,
             locale: null,
             convert: normalizeConvert({}),
         };
@@ -110,6 +136,7 @@ function saveSettings(patch = {}) {
             ? normalizeBaseUrl(patch.baseUrl)
             : current.baseUrl,
         headless: patch.headless !== undefined ? Boolean(patch.headless) : current.headless,
+        dailyAt: patch.dailyAt !== undefined ? requireDailyAt(patch.dailyAt) : current.dailyAt,
         locale: patch.locale !== undefined
             ? (normalizeLocale(patch.locale) || current.locale || 'de')
             : current.locale,
@@ -154,6 +181,10 @@ function saveSettings(patch = {}) {
         locale: next.locale,
         convert: next.convert,
     };
+    // null = never set by the GUI → keep the key out so Docker/CLI env wins.
+    if (next.dailyAt !== null && next.dailyAt !== undefined) {
+        toWrite.dailyAt = next.dailyAt;
+    }
     fs.writeFileSync(filePath, `${JSON.stringify(toWrite, null, 2)}\n`, { mode: 0o600 });
     try {
         fs.chmodSync(filePath, 0o600);
@@ -169,12 +200,16 @@ function saveSettings(patch = {}) {
     if (next.baseUrl) {
         process.env.LOGA3_BASE_URL = next.baseUrl;
     }
+    if (typeof next.dailyAt === 'string') {
+        process.env.LOGA3_DAILY_AT = next.dailyAt;
+    }
 
     return {
         configured: true,
         username: next.username,
         baseUrl: next.baseUrl || resolveBaseUrl(),
         headless: next.headless === null ? undefined : next.headless,
+        dailyAt: next.dailyAt === null || next.dailyAt === undefined ? '' : next.dailyAt,
         locale: next.locale || getLocale(),
         convert: next.convert,
         path: filePath,
@@ -198,6 +233,7 @@ function getPublicSettings() {
         username: process.env.LOGA3_USERNAME || settings.username || '',
         baseUrl: resolveBaseUrl(settings.baseUrl),
         headless,
+        dailyAt: typeof settings.dailyAt === 'string' ? settings.dailyAt : '',
         locale,
         convert: settings.convert,
         source: envConfigured ? 'env' : (settings.username ? 'gui' : 'none'),
@@ -220,6 +256,11 @@ function applySettingsToEnv(env = process.env) {
     // GUI checkbox is source of truth once set (overrides stale process env).
     if (settings.headless !== null) {
         env.LOGA3_HEADLESS = settings.headless ? '1' : '0';
+    }
+    // dailyAt: a saved string (incl. '' = disabled) wins over env; null = never
+    // set in the GUI, so Docker/CLI LOGA3_DAILY_AT keeps working.
+    if (typeof settings.dailyAt === 'string') {
+        env.LOGA3_DAILY_AT = settings.dailyAt;
     }
     if (!env.LOGA3_LOCALE && settings.locale) {
         env.LOGA3_LOCALE = settings.locale;

@@ -103,6 +103,23 @@ function run(cmd, args, opts = {}) {
     }
 }
 
+function findIscc() {
+    if (process.platform !== 'win32') return null;
+    const candidates = [
+        'C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe',
+        'C:\\Program Files\\Inno Setup 6\\ISCC.exe',
+    ];
+    try {
+        const result = spawnSync('where', ['iscc'], { encoding: 'utf8' });
+        if (result.status === 0 && result.stdout.trim()) {
+            return result.stdout.trim().split(/\r?\n/)[0];
+        }
+    } catch {
+        // where not available — fall through to candidates
+    }
+    return candidates.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
 function writeDesktopReadme(dir, kind) {
     fs.writeFileSync(path.join(dir, 'README-DESKTOP.txt'), `LOGA3 portable (${kind})
 =======================
@@ -319,6 +336,13 @@ async function buildWin32() {
         '--output', exeOut,
     ]);
 
+    // No console window for end users; child output goes to logs/console.log.
+    try {
+        run(process.execPath, [path.join(ROOT, 'scripts', 'pe-gui-subsystem.js'), exeOut], { shell: false });
+    } catch (error) {
+        console.warn(`⚠️  Console-window patch skipped (${error.message}) — Loga3.exe keeps its terminal window.`);
+    }
+
     fs.writeFileSync(path.join(outDir, 'Loga3.cmd'), [
         '@echo off',
         'cd /d "%~dp0"',
@@ -334,7 +358,31 @@ async function buildWin32() {
         `Compress-Archive -Path '${outDir.replace(/'/g, "''")}\\*' -DestinationPath '${zipPath.replace(/'/g, "''")}' -Force`,
     ], { shell: false });
 
+    // Optional per-user installer (Inno Setup). End users should never have
+    // to unzip manually; the zip stays as the fallback artifact.
+    const iscc = findIscc();
+    const installerScript = path.join(ROOT, 'scripts', 'installer', 'loga3-setup.iss');
+    let installerPath = null;
+    if (iscc && fs.existsSync(installerScript)) {
+        const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+        installerPath = path.join(DIST, `Loga3-Setup-${version}-x64.exe`);
+        try {
+            run(iscc, [
+                `/DMyAppVersion=${version}`,
+                `/DSourceRoot=${outDir}`,
+                `/O${DIST}`,
+                installerScript,
+            ], { shell: false });
+        } catch (error) {
+            console.warn(`⚠️  Installer build failed (${error.message}) — zip only.`);
+            installerPath = null;
+        }
+    } else {
+        console.log('ℹ️  Inno Setup (ISCC.exe) not found — skipping installer, zip only.');
+    }
+
     console.log(`\nWindows package: ${zipPath}`);
+    if (installerPath) console.log(`Windows installer: ${installerPath}`);
     return zipPath;
 }
 

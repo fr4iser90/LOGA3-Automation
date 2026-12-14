@@ -20,6 +20,7 @@ const {
     isConfigured,
     applySettingsToEnv,
     getSettingsDir,
+    loadSettings,
 } = require('./loga3-settings');
 const {
     listHospitals,
@@ -69,6 +70,7 @@ let jobRunning = false;
 let stopDaily = () => {};
 let jobChild = null;
 let jobCancelled = false;
+let connectionTestRunning = false;
 const sseClients = new Set();
 
 function sendJson(res, status, payload) {
@@ -317,6 +319,86 @@ function stopDownload() {
     return { ok: true };
 }
 
+/**
+ * (Re)start the daily schedule from the current environment — called at boot
+ * and after every settings save so the GUI toggle takes effect immediately.
+ */
+function restartDailySchedule() {
+    try { stopDaily(); } catch { /* ignore */ }
+    stopDaily = startDailySchedule({
+        isBusy: () => jobRunning,
+        setBusy: (value) => { jobRunning = value; },
+        onLog: (line) => pushLog(line),
+    }).stop;
+}
+
+/**
+ * "Verbindung testen" from the settings dialog: runs the real login flow
+ * (browser → login page → credentials) without downloading anything.
+ * Body may carry unsaved form values; empty password = keep the saved one.
+ */
+async function testLogin(body = {}) {
+    if (connectionTestRunning) {
+        return { ok: false, message: t('errJobRunning') };
+    }
+    const settings = loadSettings();
+    const baseUrl = String(body.baseUrl || settings.baseUrl || process.env.LOGA3_BASE_URL || '').trim();
+    const username = String(body.username || settings.username || process.env.LOGA3_USERNAME || '').trim();
+    const password = String(body.password || settings.password || process.env.LOGA3_PASSWORD || '');
+    if (!baseUrl || !username || !password) {
+        return { ok: false, message: t('testMissingInputs') };
+    }
+
+    connectionTestRunning = true;
+    const prevBaseUrl = process.env.LOGA3_BASE_URL;
+    process.env.LOGA3_BASE_URL = baseUrl;
+    pushLog(t('testRunning'));
+
+    const Loga3Automation = require('./loga3-automation');
+    const automation = new Loga3Automation();
+    try {
+        await automation.init();
+        const navOk = await automation.navigateToLogin();
+        if (!navOk) {
+            const message = t('testNavFailed');
+            pushLog(message);
+            return { ok: false, message };
+        }
+        const loginOk = await automation.performLogin(username, password);
+        if (!loginOk) {
+            const message = t('testFailed');
+            pushLog(message);
+            return { ok: false, message };
+        }
+        let twoFa = false;
+        try {
+            const content = await automation.page.content();
+            twoFa = content.includes('2-Faktor')
+                || content.includes('QR-Code')
+                || content.includes('Authenticator');
+        } catch {
+            // page gone — treat as plain success
+        }
+        const message = twoFa ? t('testOk2fa') : t('testOk');
+        pushLog(message);
+        return { ok: true, twoFa, message };
+    } catch (error) {
+        const raw = error.message || String(error);
+        // Known dev-environment case: keep the raw error out of the GUI toast.
+        const message = /Executable doesn't exist/.test(raw)
+            ? t('testBrowserMissing')
+            : t('testError', { message: raw });
+        console.error(raw);
+        pushLog(message);
+        return { ok: false, message };
+    } finally {
+        try { await automation.cleanup(); } catch { /* ignore */ }
+        if (prevBaseUrl === undefined) delete process.env.LOGA3_BASE_URL;
+        else process.env.LOGA3_BASE_URL = prevBaseUrl;
+        connectionTestRunning = false;
+    }
+}
+
 const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
 
@@ -372,15 +454,27 @@ const server = http.createServer(async (req, res) => {
                 password: body.password,
                 baseUrl: body.baseUrl,
                 headless: body.headless,
+                dailyAt: body.dailyAt,
                 locale: body.locale,
                 convert: body.convert,
             });
             pushLog(t('logCredentialsSaved', { username: saved.username }));
+            restartDailySchedule();
+            pushLog(saved.dailyAt
+                ? t('logDailyOn', { time: saved.dailyAt })
+                : t('logDailyOff'));
             sendJson(res, 200, {
                 ok: true,
                 messages: getMessages(),
                 ...getPublicSettings(),
             });
+            return;
+        }
+
+        if (url.pathname === '/api/settings/test' && req.method === 'POST') {
+            const body = await readBody(req);
+            const result = await testLogin(body);
+            sendJson(res, 200, result);
             return;
         }
 
@@ -648,10 +742,7 @@ server.listen(PORT, HOST, () => {
     }
     console.log('Stop: Ctrl+C here, or in another terminal: npm run gui:stop');
 
-    stopDaily = startDailySchedule({
-        isBusy: () => jobRunning,
-        setBusy: (value) => { jobRunning = value; },
-    }).stop;
+    restartDailySchedule();
 
     if (process.env.LOGA3_OPEN_BROWSER === '1' || process.env.LOGA3_OPEN_BROWSER === 'true') {
         const opener = process.platform === 'win32'

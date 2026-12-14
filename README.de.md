@@ -109,6 +109,18 @@ Login-Reihenfolge: **Env → GUI-Settings → optionale Config-Datei**.
 
 GUI standardmäßig auf `127.0.0.1`. Vor Netz-Freigabe Auth vorsehen.
 
+## Wartung & Ehrlichkeit über die Technik
+
+LOGA3 stellt **keine offene API** bereit. Die App meldet sich daher mit deinen
+Zugangsdaten so an, wie du es im Browser tun würdest, und liest die offizielle
+Zeitprotokoll-PDFs. Daraus folgt eine ehrliche Einschränkung: **Ändert P&I die
+LOGA3-Oberfläche oder das PDF-Layout, muss die App angepasst werden**, damit sie
+weiter funktioniert. Das ist eine begründete Eigenheit des Ansatzes, kein
+vereinzelter Bug — und der Grund, warum es den Update-Button in der App gibt.
+
+**Wartung:** Patrick Böhme, KI-gestützt. Die eingesetzte KI läuft **lokal
+gehostet** — Zugangsdaten, PDFs und Schichten verlassen deinen Rechner nicht.
+
 ## CI
 
 | Workflow | Wann | Was |
@@ -121,6 +133,6 @@ Desktop-Pakete sind groß (Chromium). Server: Docker bevorzugen.
 
 ## Troubleshooting
 
-- **Login fehlgeschlagen** — Zugangsdaten in Einstellungen prüfen; bei 2FA im Browser bestätigen; Screenshots in `logs/`
+- **Login fehlgeschlagen** — in den Einstellungen „Verbindung testen" klicken (zeigt, ob URL/Benutzername/Passwort stimmen); bei 2FA im Browser bestätigen; Screenshots in `logs/`
 - **Browser startet nicht** — `npx playwright install chromium`
 - **GUI-Port belegt** — `npm run gui:stop`

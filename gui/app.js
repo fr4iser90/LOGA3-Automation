@@ -35,6 +35,67 @@ const settingsError = document.getElementById('settingsError');
 const passwordHint = document.getElementById('passwordHint');
 const settingsTitle = document.getElementById('settingsTitle');
 const sectionCalendar = document.getElementById('sectionCalendar');
+const testConnectionBtn = document.getElementById('testConnectionBtn');
+const testConnectionStatus = document.getElementById('testConnectionStatus');
+const settingsBackBtn = document.getElementById('settingsBackBtn');
+const settingsNextBtn = document.getElementById('settingsNextBtn');
+const settingsSaveBtn = document.getElementById('settingsSaveBtn');
+const settingsDailyChk = document.getElementById('settingsDailyChk');
+const settingsDailyTime = document.getElementById('settingsDailyTime');
+const dailyTimeWrap = document.getElementById('dailyTimeWrap');
+const wizardStepButtons = document.querySelectorAll('.wizard-step-btn');
+const wizardSteps = document.querySelectorAll('.wizard-step');
+
+let wizardStep = 1;
+
+function showWizardStep(step) {
+  wizardStep = Math.min(3, Math.max(1, Number(step) || 1));
+  wizardSteps.forEach((el) => {
+    el.hidden = Number(el.dataset.wstep) !== wizardStep;
+  });
+  wizardStepButtons.forEach((el) => {
+    el.classList.toggle('active', Number(el.dataset.wstep) === wizardStep);
+  });
+  settingsBackBtn.hidden = wizardStep === 1;
+  settingsNextBtn.hidden = wizardStep === 3;
+  settingsError.hidden = true;
+  settingsModal.querySelector('.modal-card').scrollTop = 0;
+}
+
+function validateAccessStep() {
+  if (!settingsBaseUrl.value.trim()) {
+    settingsError.textContent = t('errBaseUrl');
+    settingsError.hidden = false;
+    settingsBaseUrl.focus();
+    return false;
+  }
+  if (!settingsUsername.value.trim()) {
+    settingsError.textContent = t('errUsername');
+    settingsError.hidden = false;
+    settingsUsername.focus();
+    return false;
+  }
+  if (!settingsPassword.value && !configured) {
+    settingsError.textContent = t('errPassword');
+    settingsError.hidden = false;
+    settingsPassword.focus();
+    return false;
+  }
+  return true;
+}
+
+settingsNextBtn?.addEventListener('click', () => {
+  if (wizardStep === 1 && !validateAccessStep()) return;
+  showWizardStep(wizardStep + 1);
+});
+settingsBackBtn?.addEventListener('click', () => showWizardStep(wizardStep - 1));
+wizardStepButtons.forEach((btn) => {
+  btn.addEventListener('click', () => showWizardStep(Number(btn.dataset.wstep)));
+});
+
+settingsDailyChk?.addEventListener('change', () => {
+  dailyTimeWrap.hidden = !settingsDailyChk.checked;
+});
 
 let running = false;
 let configured = false;
@@ -212,6 +273,8 @@ function openSettings({ required = false } = {}) {
   settingsPassword.value = '';
   settingsPassword.placeholder = configured ? t('passwordKeep') : t('password');
   settingsError.hidden = true;
+  if (testConnectionStatus) testConnectionStatus.hidden = true;
+  showWizardStep(1);
   settingsModal.hidden = false;
   settingsUsername.focus();
 }
@@ -230,6 +293,12 @@ async function loadSettingsIntoForm() {
   settingsBaseUrl.value = data.baseUrl || '';
   settingsHeadless.checked = data.headless === true;
   settingsLocale.value = locale;
+  if (settingsDailyChk) {
+    const dailyAt = String(data.dailyAt || '').trim();
+    settingsDailyChk.checked = Boolean(dailyAt);
+    if (dailyTimeWrap) dailyTimeWrap.hidden = !settingsDailyChk.checked;
+    if (dailyAt) settingsDailyTime.value = dailyAt;
+  }
   if (data.convert && typeof window.onConvertSettingsSaved === 'function') {
     await window.onConvertSettingsSaved(data.convert);
   } else if (data.convert) {
@@ -438,6 +507,7 @@ settingsForm.addEventListener('submit', async (event) => {
       username: settingsUsername.value.trim(),
       baseUrl: settingsBaseUrl.value.trim(),
       headless: settingsHeadless.checked,
+      dailyAt: settingsDailyChk?.checked ? (settingsDailyTime.value || '06:00') : '',
       locale: settingsLocale.value,
       convert,
     };
@@ -482,6 +552,31 @@ updateModal?.addEventListener('click', (e) => {
 });
 setupBannerBtn.addEventListener('click', () => openSettings({ required: true }));
 settingsCancelBtn.addEventListener('click', closeSettings);
+
+async function runConnectionTest() {
+  testConnectionStatus.hidden = false;
+  testConnectionBtn.disabled = true;
+  testConnectionStatus.textContent = t('testRunning');
+  try {
+    const payload = {
+      baseUrl: settingsBaseUrl.value.trim(),
+      username: settingsUsername.value.trim(),
+    };
+    if (settingsPassword.value) payload.password = settingsPassword.value;
+    const result = await api('/api/settings/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    testConnectionStatus.textContent = result.message || (result.ok ? '✅' : '❌');
+  } catch (error) {
+    testConnectionStatus.textContent = t('testError', { message: error.message });
+  } finally {
+    testConnectionBtn.disabled = false;
+  }
+}
+
+testConnectionBtn?.addEventListener('click', runConnectionTest);
 downloadSelectedBtn.addEventListener('click', downloadSelected);
 downloadMissingBtn.addEventListener('click', downloadMissing);
 downloadCurrentBtn.addEventListener('click', downloadCurrent);

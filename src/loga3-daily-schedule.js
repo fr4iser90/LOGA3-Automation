@@ -34,6 +34,11 @@ function startDailySchedule(hooks = {}) {
 
     const isBusy = hooks.isBusy || (() => false);
     const setBusy = hooks.setBusy || (() => {});
+    const onLog = typeof hooks.onLog === 'function' ? hooks.onLog : null;
+    const say = (message) => {
+        if (onLog) onLog(message);
+        else console.log(message);
+    };
     let timer = null;
     let child = null;
     let stopped = false;
@@ -55,8 +60,15 @@ function startDailySchedule(hooks = {}) {
         setBusy(true);
         child = spawn(process.execPath, [script, 'daily'], {
             env: process.env,
-            stdio: 'inherit',
+            stdio: onLog ? ['ignore', 'pipe', 'pipe'] : 'inherit',
         });
+        if (onLog) {
+            const forward = (chunk) => chunk.toString().split('\n').forEach((line) => {
+                if (line.trim()) onLog(line);
+            });
+            child.stdout.on('data', forward);
+            child.stderr.on('data', forward);
+        }
         child.on('close', () => {
             child = null;
             setBusy(false);
@@ -66,7 +78,7 @@ function startDailySchedule(hooks = {}) {
 
     const first = msUntilNext(at.hour, at.minute);
     const when = `${String(at.hour).padStart(2, '0')}:${String(at.minute).padStart(2, '0')}`;
-    console.log(t('dailyScheduled', { time: when }));
+    say(t('dailyScheduled', { time: when }));
     arm(first);
 
     return {

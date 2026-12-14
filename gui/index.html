@@ -171,99 +171,147 @@
       <summary data-i18n="liveLog">Live-Log</summary>
       <pre id="logOutput"></pre>
     </details>
+
+    <footer class="app-footer" data-i18n="footerMaintenance">
+      Wartung: Patrick Böhme · KI-gestützt, lokal gehostet — deine Daten bleiben auf diesem PC.
+    </footer>
   </main>
 
   <div id="settingsModal" class="modal" hidden>
     <div class="modal-card modal-card-wide" role="dialog" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle" data-i18n="settingsTitle">Einstellungen</h2>
       <form id="settingsForm">
-        <fieldset class="settings-section">
-          <legend data-i18n="settingsLogin">LOGA3-Zugang</legend>
-          <p class="modal-text" data-i18n="settingsIntro">
-            Einmal eingeben und speichern. Das Passwort wird nur lokal auf diesem Rechner abgelegt
-            (nicht in der Cloud).
-          </p>
-          <label>
-            <span data-i18n="baseUrl">LOGA3-URL</span>
-            <input id="settingsBaseUrl" name="baseUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://…/loga3/#" required>
-          </label>
-          <p class="field-hint" data-i18n="baseUrlHint">Tenant-URL deines Arbeitgebers (aus .env: LOGA3_BASE_URL oder hier speichern).</p>
-          <label>
-            <span data-i18n="username">Benutzername</span>
-            <input id="settingsUsername" name="username" autocomplete="username" required>
-          </label>
-          <label>
-            <span data-i18n="password">Passwort</span>
-            <input id="settingsPassword" name="password" type="password" autocomplete="current-password" placeholder="••••••••">
-          </label>
-          <p id="passwordHint" class="field-hint" hidden data-i18n="passwordHint">Leer lassen = bisheriges Passwort behalten</p>
-          <label class="checkbox-row">
-            <input id="settingsHeadless" type="checkbox">
-            <span data-i18n="headless">Browser verstecken (Headless) — für Server; zum Mitgucken auslassen</span>
-          </label>
-          <label>
-            <span data-i18n="language">Sprache</span>
+        <nav class="wizard-steps" aria-label="Einrichtung">
+          <button type="button" class="wizard-step-btn" data-wstep="1">
+            <span class="wizard-num">1</span><span data-i18n="wizardStepAccess">Zugang</span>
+          </button>
+          <button type="button" class="wizard-step-btn" data-wstep="2">
+            <span class="wizard-num">2</span><span data-i18n="wizardStepEmployer">Arbeitgeber</span>
+          </button>
+          <button type="button" class="wizard-step-btn" data-wstep="3">
+            <span class="wizard-num">3</span><span data-i18n="wizardStepAutomation">Automatik &amp; mehr</span>
+          </button>
+        </nav>
+
+        <div class="wizard-step" data-wstep="1">
+          <fieldset class="settings-section">
+            <legend data-i18n="settingsLogin">LOGA3-Zugang</legend>
+            <p class="modal-text" data-i18n="settingsIntro">
+              Einmal eingeben und speichern. Das Passwort wird nur lokal auf diesem Rechner abgelegt
+              (nicht in der Cloud).
+            </p>
+            <label>
+              <span data-i18n="baseUrl">LOGA3-URL</span>
+              <input id="settingsBaseUrl" name="baseUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://…/loga3/#" required>
+            </label>
+            <p class="field-hint" data-i18n="baseUrlHint">Die Web-Adresse deines Arbeitgebers für LOGA3.</p>
+            <p class="field-hint" data-i18n="urlHelp">Die Web-Adresse, über die du dich bei LOGA3 anmeldest — nimm am einfachsten dein Lesezeichen. Nicht sicher? Frag deine Planung oder IT.</p>
+            <label>
+              <span data-i18n="username">Benutzername</span>
+              <input id="settingsUsername" name="username" autocomplete="username" required>
+            </label>
+            <label>
+              <span data-i18n="password">Passwort</span>
+              <input id="settingsPassword" name="password" type="password" autocomplete="current-password" placeholder="••••••••">
+            </label>
+            <p id="passwordHint" class="field-hint" hidden data-i18n="passwordHint">Leer lassen = bisheriges Passwort behalten</p>
+            <div class="export-bar">
+              <button id="testConnectionBtn" type="button" data-i18n="testConnection">Verbindung testen</button>
+            </div>
+            <p id="testConnectionStatus" class="field-hint" hidden></p>
+          </fieldset>
+        </div>
+
+        <div class="wizard-step" data-wstep="2" hidden>
+          <fieldset class="settings-section">
+            <legend data-i18n="convertMapping">Schicht-Mapping</legend>
+            <p class="modal-text" data-i18n="settingsMappingIntro">Nur freigeschaltete Bereiche erscheinen hier. Andere Stationen/Berufe: „Unterstützung anfragen“.</p>
+            <p id="hospitalSupportHint" class="field-hint"></p>
+            <label>
+              <span data-i18n="convertHospital">Arbeitgeber / Einrichtung</span>
+              <select id="settingsHospital"></select>
+            </label>
+            <label>
+              <span data-i18n="convertGroup">Berufsgruppe</span>
+              <select id="settingsGroup"></select>
+            </label>
+            <label>
+              <span data-i18n="convertArea">Bereich</span>
+              <select id="settingsArea"></select>
+            </label>
+            <label>
+              <span data-i18n="convertPreset">Preset</span>
+              <select id="settingsPreset"></select>
+            </label>
+            <label class="checkbox-row">
+              <input id="showMonthSummaryChk" type="checkbox" checked>
+              <span data-i18n="convertShowSummary">Monatsübersicht (AZK) anzeigen</span>
+            </label>
+            <label class="checkbox-row">
+              <input id="richEventDetailsChk" type="checkbox">
+              <span data-i18n="convertRichDetails">Rich-Details in Kalender-Events</span>
+            </label>
+          </fieldset>
+        </div>
+
+        <div class="wizard-step" data-wstep="3" hidden>
+          <fieldset class="settings-section">
+            <legend data-i18n="settingsDaily">Tägliche Automatik</legend>
+            <label class="checkbox-row">
+              <input id="settingsDailyChk" type="checkbox">
+              <span data-i18n="dailyEnable">Täglich automatisch neue Monate laden (aktueller Monat + die nächsten 3)</span>
+            </label>
+            <label id="dailyTimeWrap" hidden>
+              <span data-i18n="dailyTimeLabel">Uhrzeit</span>
+              <input id="settingsDailyTime" type="time" value="06:00">
+            </label>
+            <p class="field-hint" data-i18n="dailyHint">Die App muss zu dieser Zeit laufen — sie startet sich nicht selbst.</p>
+          </fieldset>
+
+          <fieldset class="settings-section">
+            <legend data-i18n="language">Sprache</legend>
             <select id="settingsLocale">
               <option value="de">Deutsch</option>
               <option value="en">English</option>
             </select>
-          </label>
-        </fieldset>
+          </fieldset>
 
-        <fieldset class="settings-section">
-          <legend data-i18n="convertMapping">Schicht-Mapping</legend>
-          <p class="modal-text" data-i18n="settingsMappingIntro">Nur freigeschaltete Bereiche erscheinen hier. Andere Stationen/Berufe: „Unterstützung anfragen“.</p>
-          <p id="hospitalSupportHint" class="field-hint"></p>
-          <label>
-            <span data-i18n="convertHospital">Arbeitgeber / Einrichtung</span>
-            <select id="settingsHospital"></select>
-          </label>
-          <label>
-            <span data-i18n="convertGroup">Berufsgruppe</span>
-            <select id="settingsGroup"></select>
-          </label>
-          <label>
-            <span data-i18n="convertArea">Bereich</span>
-            <select id="settingsArea"></select>
-          </label>
-          <label>
-            <span data-i18n="convertPreset">Preset</span>
-            <select id="settingsPreset"></select>
-          </label>
-          <label class="checkbox-row">
-            <input id="showMonthSummaryChk" type="checkbox" checked>
-            <span data-i18n="convertShowSummary">Monatsübersicht (AZK) anzeigen</span>
-          </label>
-          <label class="checkbox-row">
-            <input id="richEventDetailsChk" type="checkbox">
-            <span data-i18n="convertRichDetails">Rich-Details in Kalender-Events</span>
-          </label>
-        </fieldset>
+          <details class="collapsible">
+            <summary data-i18n="advancedSection">Für Fortgeschrittene</summary>
+            <label class="checkbox-row">
+              <input id="settingsHeadless" type="checkbox">
+              <span data-i18n="headless">Browser verstecken (Headless) — für Server; zum Mitgucken auslassen</span>
+            </label>
 
-        <fieldset class="settings-section">
-          <legend data-i18n="packsTitle">Arbeitgeber-Packs</legend>
-          <p class="modal-text" data-i18n="packsIntro">
-            St. Elisabeth (Anästhesie) ist eingebaut. Weitere Arbeitgeber/Einrichtungen oder Mapping-Hotfixes als Pack —
-            lokal per ZIP oder aus dem GitHub-Katalog. LOGA3 gibt es auch außerhalb von Kliniken (Kommunen, Privatwirtschaft, …).
-          </p>
-          <div class="export-bar">
-            <button id="packsCatalogBtn" type="button" data-i18n="packsCatalogLoad">Packs von GitHub laden</button>
-            <a id="packsGithubLink" class="linkish" href="https://github.com/fr4iser90/LOGA3-Automation/tree/main/packs" target="_blank" rel="noopener" data-i18n="packsGithubOpen">Packs auf GitHub</a>
-          </div>
-          <div id="packsCatalogList" class="packs-list"></div>
-          <label class="file-row">
-            <span data-i18n="packsInstall">Oder ZIP manuell installieren</span>
-            <input id="packInstallInput" type="file" accept=".zip,application/zip">
-          </label>
-          <p class="field-hint" data-i18n="packsInstalledLabel">Installiert auf diesem Rechner:</p>
-          <div id="packsList" class="packs-list"></div>
-          <p id="packsStatus" class="field-hint"></p>
-        </fieldset>
+            <fieldset class="settings-section">
+              <legend data-i18n="packsTitle">Arbeitgeber-Packs</legend>
+              <p class="modal-text" data-i18n="packsIntro">
+                St. Elisabeth (Anästhesie) ist eingebaut. Weitere Arbeitgeber/Einrichtungen oder Mapping-Hotfixes als Pack —
+                lokal per ZIP oder aus dem GitHub-Katalog. LOGA3 gibt es auch außerhalb von Kliniken (Kommunen, Privatwirtschaft, …).
+              </p>
+              <div class="export-bar">
+                <button id="packsCatalogBtn" type="button" data-i18n="packsCatalogLoad">Packs von GitHub laden</button>
+                <a id="packsGithubLink" class="linkish" href="https://github.com/fr4iser90/LOGA3-Automation/tree/main/packs" target="_blank" rel="noopener" data-i18n="packsGithubOpen">Packs auf GitHub</a>
+              </div>
+              <div id="packsCatalogList" class="packs-list"></div>
+              <label class="file-row">
+                <span data-i18n="packsInstall">Oder ZIP manuell installieren</span>
+                <input id="packInstallInput" type="file" accept=".zip,application/zip">
+              </label>
+              <p class="field-hint" data-i18n="packsInstalledLabel">Installiert auf diesem Rechner:</p>
+              <div id="packsList" class="packs-list"></div>
+              <p id="packsStatus" class="field-hint"></p>
+            </fieldset>
+          </details>
+        </div>
 
         <p id="settingsError" class="form-error" hidden></p>
         <div class="modal-actions">
           <button id="settingsCancelBtn" type="button" data-i18n="cancel">Abbrechen</button>
-          <button type="submit" class="primary" data-i18n="save">Speichern</button>
+          <span class="modal-actions-spacer"></span>
+          <button id="settingsBackBtn" type="button" data-i18n="back" hidden>← Zurück</button>
+          <button id="settingsNextBtn" type="button" class="primary" data-i18n="next">Weiter →</button>
+          <button id="settingsSaveBtn" type="submit" class="primary" data-i18n="save">Speichern</button>
         </div>
       </form>
     </div>

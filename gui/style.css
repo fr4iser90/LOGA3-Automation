@@ -438,6 +438,7 @@ button.linkish:hover:not(:disabled) {
 
 .modal-card input[type="text"],
 .modal-card input[type="password"],
+.modal-card input[type="time"],
 .modal-card input:not([type]),
 .modal-card select {
   background: var(--bg);
@@ -475,6 +476,58 @@ button.linkish:hover:not(:disabled) {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 8px;
+}
+
+.modal-actions-spacer {
+  flex: 1;
+}
+
+.wizard-steps {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+  flex-wrap: wrap;
+}
+
+.wizard-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.wizard-step-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.wizard-step-btn.active {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.wizard-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.wizard-step-btn.active .wizard-num {
+  background: var(--accent);
+  color: var(--bg);
 }
 
 .flow-steps {
@@ -823,4 +876,13 @@ button.linkish:hover:not(:disabled) {
   .flow-steps {
     flex-direction: column;
   }
+}
+
+.app-footer {
+  margin-top: 2rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
 }

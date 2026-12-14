@@ -109,6 +109,17 @@ Login priority: **env → GUI settings → optional config file**.
 
 GUI binds to `127.0.0.1` by default. Add auth before exposing it on a network.
 
+## Maintenance & honest tech notes
+
+LOGA3 provides **no open API**. The app therefore signs in with your credentials
+just like you would in a browser and reads the official Zeitprotokoll PDFs. This
+has one honest consequence: **if P&I changes the LOGA3 UI or the PDF layout, the
+app must be adapted** to keep working. That is an inherent property of the
+approach, not an isolated bug — and the reason the in-app update button exists.
+
+**Maintenance:** Patrick Böhme, AI-assisted. The AI used runs **locally hosted** —
+credentials, PDFs, and shifts never leave your computer.
+
 ## CI
 
 | Workflow | When | What |
@@ -121,6 +132,6 @@ Desktop packages are large (Chromium). Prefer Docker for servers.
 
 ## Troubleshooting
 
-- **Login failed** — check credentials in Settings; confirm 2FA in the browser; see screenshots in `logs/`
+- **Login failed** — use “Test connection” in Settings (checks URL/username/password); confirm 2FA in the browser; see screenshots in `logs/`
 - **Browser won’t start** — `npx playwright install chromium`
 - **GUI port in use** — `npm run gui:stop`

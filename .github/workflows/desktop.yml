@@ -72,6 +72,9 @@ jobs:
   windows-exe:
     name: Windows exe zip
     runs-on: windows-2022
+    env:
+      SIGNING_PFX_B64: ${{ secrets.WINDOWS_SIGNING_PFX_B64 }}
+      SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -83,8 +86,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
       - name: Build Windows portable
         run: npm run package:win
+
+      - name: Sign Windows binaries (only when certificate configured)
+        if: env.SIGNING_PFX_B64 != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "loga3-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX_B64))
+          $targets = @("dist/loga3-win-x64/Loga3.exe")
+          $targets += @(Get-ChildItem -Path dist -Filter "Loga3-Setup-*-x64.exe" -ErrorAction SilentlyContinue).FullName
+          foreach ($t in $targets) {
+            if (-not $t) { continue }
+            signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $env:SIGNING_PFX_PASSWORD "$t"
+          }
+          Remove-Item $pfx -ErrorAction SilentlyContinue
+          # Re-pack the zip so the portable build carries the signed exe too.
+          Compress-Archive -Path dist/loga3-win-x64/* -DestinationPath dist/loga3-win-x64.zip -Force
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -93,11 +115,24 @@ jobs:
           path: dist/loga3-win-x64.zip
           if-no-files-found: error
 
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: loga3-windows-installer
+          path: dist/Loga3-Setup-*-x64.exe
+          if-no-files-found: warn
+
   mac-arm64:
     name: macOS Apple Silicon
     needs: prepare
     if: needs.prepare.outputs.publish == 'true'
     runs-on: macos-latest
+    env:
+      MACOS_SIGNING_P12_B64: ${{ secrets.MACOS_SIGNING_P12_B64 }}
+      MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -112,6 +147,10 @@ jobs:
       - name: Build Mac Apple Silicon
         run: npm run package:mac
 
+      - name: Sign & notarize (only when Apple secrets configured)
+        if: env.MACOS_SIGNING_P12_B64 != ''
+        run: bash scripts/macos-sign-notarize.sh dist/loga3-mac-arm64 dist/loga3-mac-arm64.zip
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -124,6 +163,12 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.publish == 'true'
     runs-on: macos-15-intel
+    env:
+      MACOS_SIGNING_P12_B64: ${{ secrets.MACOS_SIGNING_P12_B64 }}
+      MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -137,6 +182,10 @@ jobs:
 
       - name: Build Mac Intel
         run: npm run package:mac-x64
+
+      - name: Sign & notarize (only when Apple secrets configured)
+        if: env.MACOS_SIGNING_P12_B64 != ''
+        run: bash scripts/macos-sign-notarize.sh dist/loga3-mac-x64 dist/loga3-mac-x64.zip
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -162,6 +211,13 @@ jobs:
         with:
           name: loga3-windows-exe
           path: release
+
+      - name: Download Windows installer (optional)
+        uses: actions/download-artifact@v4
+        with:
+          name: loga3-windows-installer
+          path: release
+        continue-on-error: true
 
       - name: Download Mac Apple Silicon
         uses: actions/download-artifact@v4
